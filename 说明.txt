@@ -1,0 +1,2 @@
+机器人（测试链）。在 GitHub 的 Actions 里自己跑，不需要服务器。
+私钥放在仓库的 Settings -> Secrets and variables -> Actions -> New repository secret，名字叫 BOT_KEY。
