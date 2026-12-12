@@ -1,0 +1,32 @@
+name: EVER bot (testnet)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */5 * * *'
+concurrency:
+  group: ever-bot
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 335
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - name: Run bot
+        env:
+          PRIVATE_KEY: ${{ secrets.BOT_KEY }}
+          RPC_URL: https://bsc-testnet-rpc.publicnode.com
+          GAS_PRICE_GWEI: '3'
+          MIN_BNB: '0.02'
+          START_BLOCK: '148003294'
+          FACTORY: '0xBD45ce89Ea61A0E78c2A3ba899AE6042C5C8F5e9'
+          LEDGER: '0x36923e160FEA4DD9e28c503d1bA921b67da2fDb7'
+          DIST: '0x1ac52F7C7a6c644f0Eb047E00A5d78f676D94253'
+          GUARD: '0xFCFE4cc2091CA30Fe739E9cede49Ba7B92822da2'
+          BONUS: '0x68e343C6B7EF197B9F5B14D9c18B84E7F773A760'
+          EVER: '0x454BD089052d703bce493146488D6C8111FEABd1'
+        run: timeout 330m node bot.js || true
