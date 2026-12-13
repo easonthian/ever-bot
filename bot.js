@@ -47,7 +47,7 @@ const ledger = new ethers.Contract(A.ledger, [
   'event Exited(address indexed user, uint32 round)',
   'function orderLive(address,uint32) view returns (bool)',
 ], wallet);
-const guard = new ethers.Contract(A.guard, ['function observe()', 'function obsTime() view returns (uint256)', 'function obsMainTime() view returns (uint256)'], wallet);
+const guard = new ethers.Contract(A.guard, ['function observe()', 'function s1() view returns (uint256 c1, uint256 c2, uint32 t32, uint256 t)'], wallet);
 const dist = new ethers.Contract(A.dist, ['function distribute()', 'function lastDist() view returns (uint256)'], wallet);
 const bonus = new ethers.Contract(A.bonus, ['function settle()', 'function nextToSettle() view returns (uint256)', 'function currentMonth() view returns (uint256)'], wallet);
 const ever = new ethers.Contract(A.ever, ['function balanceOf(address) view returns (uint256)'], provider);
@@ -148,10 +148,10 @@ async function handleOrder(addr, nowTs) {
 let lastObs = 0;
 async function housekeeping(nowTs) {
   // 每一项独立：失败就退避一阵、返回 false，让订单队列继续跑，不会被维护卡死。
-  // 1) 报价快照：主池每 5 分钟、VAULT 价格每 30 分钟（observe() 一次调用两个都管）
+  // 1) VAULT 价格快照：每 30 分钟一次（主池不再需要快照）
   if (ready('observe', nowTs)) {
-    const obsMainTime = Number(await guard.obsMainTime());
-    if (nowTs >= obsMainTime + 300) {
+    const lastObsT = Number((await guard.s1()).t);
+    if (nowTs >= lastObsT + 1800) {
       try { await send(guard, 'observe'); log('报价快照已更新'); return true; }
       catch (e) { log('⚠ observe 失败（60 秒后再试，期间买入会因报价过期而暂停）', e.shortMessage || e.message); backoff('observe', nowTs, 60); }
     }
