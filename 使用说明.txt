@@ -1,0 +1,19 @@
+EVER DApp 使用说明
+
+【在电脑上看（测试网）】
+1. 打开终端，进入这个文件夹，输入： python3 -m http.server 8080
+2. 浏览器打开 http://localhost:8080 （需装有 MetaMask，网络选 BSC Testnet）
+3. 点"连接钱包"即可。
+
+【在手机上看】
+把整个文件夹上传到任意网站空间（如 Cloudflare Pages / Vercel / 自己的服务器），
+然后在 Trust Wallet 或 MetaMask 的内置浏览器里打开网址。
+
+【上主网】
+打开 config.js：
+ 1. 把 56 里的 a.ever ... a.pair 填成部署脚本打印的地址
+ 2. startBlock 填部署时的区块号
+ 3. 把最上面的 active 改成 56
+邀请链接格式： 网址?ref=钱包地址
+
+注意：DApp 不保存任何私钥，所有操作都在你的钱包里确认。

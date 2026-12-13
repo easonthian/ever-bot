@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+<linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF3C4"/><stop offset=".25" stop-color="#F7C948"/><stop offset=".55" stop-color="#B97A12"/><stop offset=".8" stop-color="#F5C04A"/><stop offset="1" stop-color="#7A4A06"/></linearGradient>
+<linearGradient id="g2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFEFB0"/><stop offset=".3" stop-color="#E3A82B"/><stop offset=".6" stop-color="#8A5508"/><stop offset="1" stop-color="#F9D56E"/></linearGradient>
+<radialGradient id="bg" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#2B3560"/><stop offset=".7" stop-color="#0F1530"/><stop offset="1" stop-color="#070B1A"/></radialGradient>
+<linearGradient id="tx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFBE6"/><stop offset=".35" stop-color="#FFD96A"/><stop offset=".7" stop-color="#E0A020"/><stop offset="1" stop-color="#9C6208"/></linearGradient>
+<radialGradient id="hl" cx=".3" cy=".22" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#000" flood-opacity=".55"/></filter>
+<filter id="gl"><feGaussianBlur stdDeviation="5"/></filter>
+</defs>
+<g filter="url(#sh)">
+<circle cx="256" cy="256" r="236" fill="url(#g2)"/>
+<circle cx="256" cy="256" r="236" fill="none" stroke="#5A3604" stroke-width="3" opacity=".6"/>
+<circle cx="256" cy="256" r="214" fill="url(#g1)"/>
+<circle cx="256" cy="256" r="214" fill="none" stroke="#FFF6CF" stroke-width="2.5" opacity=".7"/>
+<circle cx="256" cy="256" r="186" fill="#1A1206"/>
+<circle cx="256" cy="256" r="182" fill="url(#g2)"/>
+<circle cx="256" cy="256" r="166" fill="url(#g1)" transform="rotate(180 256 256)"/>
+<circle cx="256" cy="256" r="152" fill="#120D04"/>
+<circle cx="256" cy="256" r="148" fill="url(#bg)"/>
+</g>
+<path d="M70 196 A200 200 0 0 1 300 62" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".55" filter="url(#gl)"/>
+<path d="M92 204 A178 178 0 0 1 292 84" fill="none" stroke="#FFFBE6" stroke-width="4" stroke-linecap="round" opacity=".9"/>
+<path d="M440 330 A196 196 0 0 1 250 452" fill="none" stroke="#3B2203" stroke-width="12" stroke-linecap="round" opacity=".45" filter="url(#gl)"/>
+<ellipse cx="256" cy="150" rx="118" ry="60" fill="url(#hl)"/>
+<g font-family="Georgia,'Times New Roman',serif" font-weight="bold" font-size="98" text-anchor="middle" letter-spacing="2">
+<text x="256" y="304" fill="#3A2404">EVER</text>
+<text x="256" y="301" fill="#6B4309">EVER</text>
+<text x="256" y="298" fill="#8F5C0C">EVER</text>
+<text x="256" y="295" fill="#B77B14">EVER</text>
+<text x="256" y="292" fill="#E0A020">EVER</text>
+<text x="256" y="290" fill="url(#tx)" stroke="#FFF3C4" stroke-width="1.4" stroke-opacity=".8">EVER</text>
+</g>
+</svg>
