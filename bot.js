@@ -15,10 +15,10 @@
 const fs = require('fs');
 const { ethers } = require('ethers');
 try { require('dotenv').config(); } catch (e) {}
-
+ 
 const env = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' ? process.env[k] : d);
 const need = (k) => { const v = env(k); if (!v) { console.error(`缺少环境变量 ${k}`); process.exit(1); } return v; };
-
+ 
 const RPC_URL = need('RPC_URL');
 const PRIVATE_RPC_URL = env('PRIVATE_RPC_URL');
 const PRIVATE_KEY = need('PRIVATE_KEY');
@@ -30,17 +30,18 @@ const START_BLOCK = parseInt(env('START_BLOCK', '0'), 10);
 const INTERVAL_MS = parseInt(env('INTERVAL_MS', '3000'), 10);   // 两笔交易之间隔多久
 const IDLE_MS = parseInt(env('IDLE_MS', '2000'), 10);           // 队列空了，等多久再看
 const STATE_FILE = env('STATE_FILE', 'state.json');
-const LOG_CHUNK = parseInt(env('LOG_CHUNK', '2000'), 10);       // 每次查多少个区块的日志
+const LOG_CHUNK = parseInt(env('LOG_CHUNK', '9000'), 10);       // 每次查多少个区块的日志
 const MIN_BNB = ethers.parseEther(env('MIN_BNB', '0.02'));
-
+ 
 const provider = new ethers.JsonRpcProvider(RPC_URL);
 const sendProvider = PRIVATE_RPC_URL ? new ethers.JsonRpcProvider(PRIVATE_RPC_URL) : null;
 const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
-
+ 
 const factory = new ethers.Contract(A.factory, [
   'event OrderCreated(address indexed member, address indexed order, uint32 round, uint256 budget)',
   'function settleMany(address member, uint256 from, uint256 to)',
   'function orderCount(address) view returns (uint256)',
+  'function totalOrders() view returns (uint256)', 'function allOrders(uint256) view returns (address)',
   'function unsettled(address) view returns (uint256)',
 ], wallet);
 const ledger = new ethers.Contract(A.ledger, [
@@ -55,7 +56,7 @@ const orderAbi = [
   'function buyToday()', 'function daysDone() view returns (uint32)', 'function startDay() view returns (uint32)',
   'function settled() view returns (bool)', 'function member() view returns (address)', 'function round() view returns (uint32)',
 ];
-
+ 
 // ------------------------------------------------------------------ 状态
 let state = { lastBlock: START_BLOCK > 0 ? START_BLOCK - 1 : 0, orders: {}, exitQueue: [] };
 try { state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch (e) {}
@@ -64,7 +65,7 @@ const save = () => fs.writeFileSync(STATE_FILE, JSON.stringify(state));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
-
+ 
 let queue = [];            // 今天还要处理的订单
 let queueDay = -1;
 const retry = new Map();   // 订单 => 失败次数
@@ -72,7 +73,7 @@ const exitTries = new Map(); // 出局会员 => 失败次数
 const nextTry = {};          // 日常维护每一项的「最早下次再试」时间，失败后退避，不挡住别的任务
 const backoff = (name, nowTs, sec) => { nextTry[name] = nowTs + sec; };
 const ready = (name, nowTs) => !(nextTry[name] > nowTs);
-
+ 
 // ------------------------------------------------------------------ 发交易（一次一笔）
 async function send(contract, method, args = []) {
   const data = contract.interface.encodeFunctionData(method, args);
@@ -86,9 +87,26 @@ async function send(contract, method, args = []) {
   if (!rc || rc.status !== 1) throw new Error(`交易失败 ${resp.hash}`);
   return rc;
 }
-
+ 
 // ------------------------------------------------------------------ 发现订单
+let useIndex = null; // 新版合约有订单清单，直接按编号读，不用翻区块日志（又快又省请求）
+async function discoverByIndex() {
+  const total = Number(await factory.totalOrders());
+  let i = state.nextIdx || 0;
+  for (; i < total; i++) {
+    const addr = (await factory.allOrders(i)).toLowerCase();
+    if (!state.orders[addr]) {
+      const o = new ethers.Contract(addr, orderAbi, provider);
+      const [m, r] = await Promise.all([o.member(), o.round()]);
+      state.orders[addr] = { member: m, round: Number(r), done: false };
+    }
+    state.nextIdx = i + 1;
+  }
+  save();
+}
 async function discover() {
+  if (useIndex === null) { try { await factory.totalOrders(); useIndex = true; log('用订单清单读取订单（不查区块日志）'); } catch (e) { useIndex = false; log('旧版合约，用区块日志找订单'); } }
+  if (useIndex) return discoverByIndex();
   const latest = await provider.getBlockNumber();
   let from = state.lastBlock + 1;
   while (from <= latest) {
@@ -105,7 +123,7 @@ async function discover() {
   }
   save();
 }
-
+ 
 // ------------------------------------------------------------------ 每天重新排队
 async function refillQueueIfNewDay(nowTs) {
   const day = Math.floor(nowTs / 86400);
@@ -115,7 +133,7 @@ async function refillQueueIfNewDay(nowTs) {
   retry.clear();
   log(`新的一天 (UTC 第 ${day} 天)，${queue.length} 个订单排队，随机顺序`);
 }
-
+ 
 // ------------------------------------------------------------------ 处理一个订单
 async function handleOrder(addr, nowTs) {
   const o = new ethers.Contract(addr, orderAbi, wallet);
@@ -123,7 +141,7 @@ async function handleOrder(addr, nowTs) {
   if (settled || Number(daysDone) >= 365) { state.orders[addr].done = true; save(); return false; }
   const m = state.orders[addr];
   const live = await ledger.orderLive(m.member, m.round);
-  if (!live) { return false; } // 会员出局了，由 settleMany 处理
+  if (!live) { if (useIndex && !state.exitQueue.includes(m.member)) { state.exitQueue.push(m.member); save(); } return false; } // 会员出局了，由 settleMany 处理
   const due = Math.min(Math.floor(nowTs / 86400) - Number(startDay) + 1, 365);
   if (due <= Number(daysDone)) return false; // 今天的已经买过了
   try {
@@ -143,7 +161,7 @@ async function handleOrder(addr, nowTs) {
   log(`买入 ${addr}  (第 ${Number(daysDone) + 1} 天起)`);
   return true; // 还可能漏天要补，排回队尾，轮流来
 }
-
+ 
 // ------------------------------------------------------------------ 日常维护
 let lastObs = 0;
 async function housekeeping(nowTs) {
@@ -195,7 +213,7 @@ async function housekeeping(nowTs) {
   }
   return false;
 }
-
+ 
 // ------------------------------------------------------------------ 主循环
 async function main() {
   log(`机器人钱包 ${wallet.address}，间隔 ${INTERVAL_MS}ms${sendProvider ? '，私密通道已开' : ''}`);
@@ -204,11 +222,11 @@ async function main() {
     try {
       const bal = await provider.getBalance(wallet.address);
       if (bal < MIN_BNB) log(`⚠ 机器人钱包 BNB 不够了：${ethers.formatEther(bal)}，请充值`);
-
+ 
       if (Date.now() - lastDiscover > 15_000) { await discover(); lastDiscover = Date.now(); }
       const nowTs = (await provider.getBlock('latest')).timestamp;
       await refillQueueIfNewDay(nowTs);
-
+ 
       let didTx = await housekeeping(nowTs);
       if (!didTx && queue.length) {
         const addr = queue.shift();
@@ -224,3 +242,4 @@ async function main() {
   }
 }
 main();
+ 
