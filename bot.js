@@ -6,7 +6,7 @@
 //  - 订单排成队，一个一个买，每个之间隔 INTERVAL_MS（默认 3 秒） => 买入分散在一天里，不会挤在一起。
 //  - 每个马来西亚时间 0 点换日时，把队列重新打乱，顺序每天不一样。
 //  - 一天之内买到都算当天的；漏了的天数，合约会自己补（一次最多补 3 天，机器人再叫几次）。
-//  - 另外：每 5 分钟 observe() 报价快照；distribute() 税分发（间隔至少 1 小时，有税就分）；月底 settle() 活跃奖金；
+//  - 另外：distribute() 税分发（间隔至少 1 小时，有税就分）；月底 settle() 活跃奖金；
 //    会员出局后 settleMany() 处理他的订单。
 //  - 可选 PRIVATE_RPC_URL：用私密通道广播（减少被抢跑），读数据仍用 RPC_URL。
 //
@@ -48,7 +48,6 @@ const ledger = new ethers.Contract(A.ledger, [
   'event Exited(address indexed user, uint32 round)',
   'function orderLive(address,uint32) view returns (bool)',
 ], wallet);
-const guard = new ethers.Contract(A.guard, ['function observe()', 'function s1() view returns (uint256 c1, uint256 c2, uint32 t32, uint256 t)'], wallet);
 const dist = new ethers.Contract(A.dist, ['function distribute()', 'function lastDist() view returns (uint256)'], wallet);
 const bonus = new ethers.Contract(A.bonus, ['function settle()', 'function nextToSettle() view returns (uint256)', 'function currentMonth() view returns (uint256)'], wallet);
 const ever = new ethers.Contract(A.ever, ['function balanceOf(address) view returns (uint256)'], provider);
@@ -166,15 +165,7 @@ async function handleOrder(addr, nowTs) {
 let lastObs = 0;
 async function housekeeping(nowTs) {
   // 每一项独立：失败就退避一阵、返回 false，让订单队列继续跑，不会被维护卡死。
-  // 1) VAULT 价格快照：每 30 分钟一次（主池不再需要快照）
-  if (ready('observe', nowTs)) {
-    const lastObsT = Number((await guard.s1()).t);
-    if (nowTs >= lastObsT + 1800) {
-      try { await send(guard, 'observe'); log('报价快照已更新'); return true; }
-      catch (e) { log('⚠ observe 失败（60 秒后再试，期间买入会因报价过期而暂停）', e.shortMessage || e.message); backoff('observe', nowTs, 60); }
-    }
-  }
-  // 2) 税分发：间隔 >= 1 小时，且有税可分
+  // 1) 税分发：间隔 >= 1 小时，且有税可分
   if (ready('distribute', nowTs)) {
     const last = Number(await dist.lastDist());
     if (nowTs >= last + 3600) {
@@ -185,13 +176,13 @@ async function housekeeping(nowTs) {
       }
     }
   }
-  // 3) 活跃奖金月结算（过了月底，按顺序一个月一个月结）
+  // 2) 活跃奖金月结算（过了月底，按顺序一个月一个月结）
   if (ready('settle', nowTs)) {
     try {
       if ((await bonus.nextToSettle()) < (await bonus.currentMonth())) { await send(bonus, 'settle'); log('活跃奖金已结算一个月'); return true; }
     } catch (e) { log('settle 失败', e.shortMessage || e.message); backoff('settle', nowTs, 300); }
   }
-  // 4) 出局会员的订单：确认 unsettled == 0 才算完成；没完成就排到队尾，下次再来
+  // 3) 出局会员的订单：确认 unsettled == 0 才算完成；没完成就排到队尾，下次再来
   if (state.exitQueue.length && ready('exit', nowTs)) {
     const user = state.exitQueue[0];
     try {
